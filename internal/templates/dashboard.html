@@ -75,7 +75,7 @@
     <!-- Action Bar -->
     <div class="action-header">
       <div>
-        <h2 style="font-size: 1.25rem; font-weight: 700;">
+        <h2>
           {{if .Data.ActiveCategory}}
             📁 {{.Data.ActiveCategory.Path}}
           {{else if .Data.ActiveTag}}
@@ -84,7 +84,14 @@
             All Files &amp; Snippets
           {{end}}
         </h2>
-        <p style="font-size: 0.825rem; color: var(--text-muted);">{{.Data.TotalFiles}} files, {{.Data.TotalSnippets}} text snippets</p>
+        <div class="stat-pills">
+          <span class="stat-pill">📄 {{.Data.TotalFiles}} files</span>
+          <span class="stat-pill">📝 {{.Data.TotalSnippets}} snippets</span>
+          <span class="stat-pill stat-pill-secure">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+            Isolated Storage
+          </span>
+        </div>
       </div>
 
       <div class="action-buttons">
@@ -103,10 +110,11 @@
     <section class="card-section">
       <div class="card-title">
         <span>Files</span>
-        <span style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">Max 100 MB</span>
+        <span class="card-badge">Max 100 MB &bull; Scripts blocked</span>
       </div>
 
       {{if .Data.Files}}
+      <div class="table-responsive">
       <table class="items-table">
         <thead>
           <tr>
@@ -210,10 +218,16 @@
           {{end}}
         </tbody>
       </table>
+      </div>
       {{else}}
-      <p style="text-align: center; color: var(--text-muted); padding: 2rem 0; font-size: 0.9rem;">
-        No files uploaded yet. Click <strong>Upload File</strong> to add your first file.
-      </p>
+      <div class="empty-state">
+        <div class="empty-state-icon">
+          <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+        </div>
+        <h4>No files uploaded yet</h4>
+        <p>Drag &amp; drop a file anywhere, paste a screenshot with Ctrl/Cmd+V, or click below to get started.</p>
+        <button onclick="openDialog('uploadModal')" class="btn btn-primary btn-sm" style="margin-top:0.25rem;">Upload First File</button>
+      </div>
       {{end}}
     </section>
 
@@ -221,10 +235,11 @@
     <section class="card-section">
       <div class="card-title">
         <span>Text Snippets</span>
-        <span style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">Max 10,000 chars</span>
+        <span class="card-badge">Max 10,000 chars</span>
       </div>
 
       {{if .Data.Snippets}}
+      <div class="table-responsive">
       <table class="items-table">
         <thead>
           <tr>
@@ -254,7 +269,7 @@
               </div>
             </td>
             <td>
-              <code style="font-size: 0.8rem; background:#f1f5f9; padding: 2px 6px; border-radius: 4px; color: var(--text-sub);">
+              <code class="snippet-preview-code">
                 {{.SnippetPreview 40}}
               </code>
             </td>
@@ -300,10 +315,16 @@
           {{end}}
         </tbody>
       </table>
+      </div>
       {{else}}
-      <p style="text-align: center; color: var(--text-muted); padding: 2rem 0; font-size: 0.9rem;">
-        No snippets created yet. Click <strong>New Snippet</strong> to paste plain text or code.
-      </p>
+      <div class="empty-state">
+        <div class="empty-state-icon" style="background: var(--accent-light); color: var(--accent);">
+          <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+        </div>
+        <h4>No snippets created yet</h4>
+        <p>Save plain text, notes, links, or code securely with tags and markdown preview.</p>
+        <a href="/snippets/new{{if .Data.ActiveCatID}}?category_id={{.Data.ActiveCatID}}{{end}}" class="btn btn-secondary btn-sm" style="margin-top:0.25rem;">Create Snippet</a>
+      </div>
       {{end}}
     </section>
   </div>

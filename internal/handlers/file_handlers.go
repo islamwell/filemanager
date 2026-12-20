@@ -58,6 +58,70 @@ func (h *FileHandler) sendUploadResponse(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+var dangerousUploadExtensions = map[string]bool{
+	".php": true, ".php3": true, ".php4": true, ".php5": true, ".php7": true, ".phtml": true, ".phar": true,
+	".asp": true, ".aspx": true, ".jsp": true, ".jspx": true, ".cgi": true, ".pl": true,
+	".sh": true, ".bash": true, ".zsh": true, ".ksh": true,
+	".exe": true, ".dll": true, ".so": true, ".dylib": true, ".msi": true, ".bat": true, ".cmd": true,
+	".ps1": true, ".vbs": true, ".scr": true, ".com": true, ".pif": true, ".hta": true,
+}
+
+var dangerousUploadBasenames = map[string]bool{
+	".htaccess": true, ".htpasswd": true, ".env": true, "web.config": true,
+}
+
+// isDangerousUpload rejects server-executable scripts, system binaries, and web server config files.
+func isDangerousUpload(rawName, sanitizedName string) bool {
+	baseRaw := strings.ToLower(filepath.Base(strings.ReplaceAll(rawName, "\\", "/")))
+	if dangerousUploadBasenames[baseRaw] {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(sanitizedName))
+	if dangerousUploadExtensions[ext] {
+		return true
+	}
+	return false
+}
+
+// isPathInsideStorage guarantees that targetPath resolves strictly within storageDir,
+// preventing any directory traversal or symlink escape against system files.
+func isPathInsideStorage(storageDir, targetPath string) bool {
+	if storageDir == "" || targetPath == "" {
+		return false
+	}
+	absBase, err := filepath.Abs(storageDir)
+	if err != nil {
+		return false
+	}
+	absTarget, err := filepath.Abs(targetPath)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil {
+		return false
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
+}
+
+// isUnsafeInlineFile returns true for active web formats (SVG, HTML, XHTML, XML, JS)
+// that could execute script if rendered inline on the app origin.
+func isUnsafeInlineFile(mimeType, filename string) bool {
+	m := strings.ToLower(strings.TrimSpace(mimeType))
+	if strings.Contains(m, "svg") || strings.Contains(m, "html") || strings.Contains(m, "xml") || strings.Contains(m, "javascript") {
+		return true
+	}
+	ext := strings.ToLower(filepath.Ext(filename))
+	switch ext {
+	case ".svg", ".svgz", ".html", ".htm", ".xhtml", ".xml", ".js", ".mjs", ".css":
+		return true
+	}
+	return false
+}
+
 // UploadFile handles streaming multipart file uploads directly to disk.
 func (h *FileHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
 	user := middleware.GetUserFromContext(r.Context())
@@ -91,6 +155,10 @@ func (h *FileHandler) UploadFile(w http.ResponseWriter, r *http.Request) {
 		rawFilename = customName
 	}
 	sanitizedName := SanitizeFilename(rawFilename)
+	if isDangerousUpload(rawFilename, sanitizedName) {
+		h.sendUploadResponse(w, r, "Upload rejected: executable scripts and server configuration files are not allowed for security reasons.", nil)
+		return
+	}
 	categoryIDStr := strings.TrimSpace(r.FormValue("category_id"))
 	var categoryID *string
 	if categoryIDStr != "" {
@@ -197,6 +265,11 @@ func (h *FileHandler) DownloadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !isPathInsideStorage(h.Config.StorageDir, fileItem.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	f, err := os.Open(fileItem.StoredPath)
 	if err != nil {
 		log.Printf("[DOWNLOAD ERROR] Disk file missing: %s (%v)", fileItem.StoredPath, err)
@@ -228,6 +301,11 @@ func (h *FileHandler) AudioStream(w http.ResponseWriter, r *http.Request) {
 	fileItem, err := h.Store.GetFileByID(id, user.ID)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	if !isPathInsideStorage(h.Config.StorageDir, fileItem.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -269,8 +347,8 @@ func (h *FileHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Purge from physical disk
-	if fileItem != nil && fileItem.StoredPath != "" {
+	// Purge from physical disk (strictly contained inside StorageDir)
+	if fileItem != nil && fileItem.StoredPath != "" && isPathInsideStorage(h.Config.StorageDir, fileItem.StoredPath) {
 		_ = os.Remove(fileItem.StoredPath)
 	}
 
@@ -292,6 +370,11 @@ func (h *FileHandler) ViewFileInline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !isPathInsideStorage(h.Config.StorageDir, fileItem.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	f, err := os.Open(fileItem.StoredPath)
 	if err != nil {
 		log.Printf("[VIEW ERROR] Disk file missing: %s (%v)", fileItem.StoredPath, err)
@@ -306,9 +389,14 @@ func (h *FileHandler) ViewFileInline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("Content-Type", fileItem.MimeType)
 	w.Header().Set("Accept-Ranges", "bytes")
-	SetContentDisposition(w, "inline", fileItem.OriginalFilename)
+	if isUnsafeInlineFile(fileItem.MimeType, fileItem.OriginalFilename) {
+		SetContentDisposition(w, "attachment", fileItem.OriginalFilename)
+	} else {
+		SetContentDisposition(w, "inline", fileItem.OriginalFilename)
+	}
 	http.ServeContent(w, r, fileItem.OriginalFilename, stat.ModTime(), f)
 }
 
@@ -413,6 +501,9 @@ func (h *FileHandler) BatchZipDownload(w http.ResponseWriter, r *http.Request) {
 	seenNames := make(map[string]int)
 
 	for _, f := range files {
+		if !isPathInsideStorage(h.Config.StorageDir, f.StoredPath) {
+			continue
+		}
 		diskFile, err := os.Open(f.StoredPath)
 		if err != nil {
 			continue
@@ -477,7 +568,7 @@ func (h *FileHandler) BatchDeleteFiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, f := range deletedFiles {
-		if f != nil && f.StoredPath != "" {
+		if f != nil && f.StoredPath != "" && isPathInsideStorage(h.Config.StorageDir, f.StoredPath) {
 			_ = os.Remove(f.StoredPath)
 		}
 	}

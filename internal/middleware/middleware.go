@@ -128,16 +128,29 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
+// IsHTTPSRequest returns true if the request arrived over TLS directly or behind a trusted TLS-terminating reverse proxy.
+func IsHTTPSRequest(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	proto := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")))
+	if proto == "https" {
+		return true
+	}
+	return false
+}
+
 // CSRFMiddleware manages double-submit CSRF cookies and verifies them on state-changing requests.
 func CSRFMiddleware(secureCookie bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			effectiveSecure := secureCookie || IsHTTPSRequest(r)
 			// Check if CSRF cookie already exists
 			var csrfToken string
 			cookie, err := r.Cookie(auth.CSRFCookieName)
 			if err != nil || cookie.Value == "" {
 				csrfToken, _ = auth.GenerateCSRFToken()
-				auth.SetCSRFCookie(w, csrfToken, secureCookie)
+				auth.SetCSRFCookie(w, csrfToken, effectiveSecure)
 			} else {
 				csrfToken = cookie.Value
 			}
@@ -255,14 +268,18 @@ func RateLimitMiddleware(rl *RateLimiter) func(http.Handler) http.Handler {
 	}
 }
 
-// getClientIP extracts client IP addressing proxy headers (X-Forwarded-For, X-Real-IP) and RemoteAddr.
+// getClientIP extracts the client IP prioritizing X-Real-IP (set by Nginx to $remote_addr),
+// then RemoteAddr, and only falling back to X-Forwarded-For if neither is available.
 func getClientIP(r *http.Request) string {
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 		parts := strings.Split(xff, ",")
-		return strings.TrimSpace(parts[0])
-	}
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
+		// Take the right-most proxy-appended IP to resist client-spoofed leading values
+		if len(parts) > 0 {
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
 	}
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

@@ -1,6 +1,10 @@
 package handlers
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -175,9 +179,28 @@ func safeRedirectURL(raw, host string) string {
 	return "/"
 }
 
-func isShareUnlocked(r *http.Request, token string) bool {
-	cookie, err := r.Cookie("unlock_" + token)
-	return err == nil && cookie.Value == "1"
+func (h *ShareHandler) computeUnlockSignature(token, passwordHash string) string {
+	secret := h.Config.SessionSecret
+	if secret == "" {
+		secret = "nrq-fallback-signing-key"
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(token))
+	mac.Write([]byte(":"))
+	mac.Write([]byte(passwordHash))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (h *ShareHandler) isShareUnlocked(r *http.Request, link *models.ShareLink) bool {
+	if link == nil || !link.HasPassword() {
+		return true
+	}
+	cookie, err := r.Cookie("unlock_" + link.Token)
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	expected := h.computeUnlockSignature(link.Token, link.PasswordHash)
+	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(expected)) == 1
 }
 
 // ViewSharedItem provides unauthenticated public access to a shared file or snippet.
@@ -202,7 +225,7 @@ func (h *ShareHandler) ViewSharedItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if shareLink.HasPassword() && !isShareUnlocked(r, token) {
+	if shareLink.HasPassword() && !h.isShareUnlocked(r, shareLink) {
 		h.Render(w, r, "share_view.html", "Protected Link - NRQ", map[string]interface{}{
 			"PasswordRequired": true,
 			"Token":            token,
@@ -239,9 +262,10 @@ func (h *ShareHandler) UnlockShareLink(w http.ResponseWriter, r *http.Request) {
 	if !shareLink.HasPassword() || auth.CheckPassword(password, shareLink.PasswordHash) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "unlock_" + token,
-			Value:    "1",
+			Value:    h.computeUnlockSignature(token, shareLink.PasswordHash),
 			Path:     "/",
 			HttpOnly: true,
+			Secure:   h.Config.SecureCookie || middleware.IsHTTPSRequest(r),
 			SameSite: http.SameSiteLaxMode,
 		})
 		http.Redirect(w, r, "/share/"+token, http.StatusSeeOther)
@@ -268,8 +292,13 @@ func (h *ShareHandler) DownloadSharedFile(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if shareLink.HasPassword() && !isShareUnlocked(r, token) {
+	if shareLink.HasPassword() && !h.isShareUnlocked(r, shareLink) {
 		http.Redirect(w, r, "/share/"+token, http.StatusSeeOther)
+		return
+	}
+
+	if !isPathInsideStorage(h.Config.StorageDir, shareLink.File.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -306,8 +335,13 @@ func (h *ShareHandler) AudioSharedStream(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if shareLink.HasPassword() && !isShareUnlocked(r, token) {
+	if shareLink.HasPassword() && !h.isShareUnlocked(r, shareLink) {
 		http.Redirect(w, r, "/share/"+token, http.StatusSeeOther)
+		return
+	}
+
+	if !isPathInsideStorage(h.Config.StorageDir, shareLink.File.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -344,8 +378,18 @@ func (h *ShareHandler) ViewSharedMediaInline(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if shareLink.HasPassword() && !isShareUnlocked(r, token) {
+	if shareLink.HasPassword() && !h.isShareUnlocked(r, shareLink) {
 		http.Redirect(w, r, "/share/"+token, http.StatusSeeOther)
+		return
+	}
+
+	if !isPathInsideStorage(h.Config.StorageDir, shareLink.File.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	if !isPathInsideStorage(h.Config.StorageDir, shareLink.File.StoredPath) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -362,8 +406,13 @@ func (h *ShareHandler) ViewSharedMediaInline(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("Content-Type", shareLink.File.MimeType)
 	w.Header().Set("Accept-Ranges", "bytes")
-	SetContentDisposition(w, "inline", shareLink.File.OriginalFilename)
+	if isUnsafeInlineFile(shareLink.File.MimeType, shareLink.File.OriginalFilename) {
+		SetContentDisposition(w, "attachment", shareLink.File.OriginalFilename)
+	} else {
+		SetContentDisposition(w, "inline", shareLink.File.OriginalFilename)
+	}
 	http.ServeContent(w, r, shareLink.File.OriginalFilename, stat.ModTime(), f)
 }

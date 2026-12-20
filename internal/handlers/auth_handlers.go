@@ -74,7 +74,7 @@ func (h *AuthHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	auth.SetSessionCookie(w, token, expiresAt, h.Config.SecureCookie)
+	auth.SetSessionCookie(w, token, expiresAt, h.Config.SecureCookie || middleware.IsHTTPSRequest(r))
 
 	// Validate nextURL to prevent Open Redirect vulnerability
 	target := "/"
@@ -150,7 +150,7 @@ func (h *AuthHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
 		UserID:    user.ID,
 		ExpiresAt: expiresAt,
 	})
-	auth.SetSessionCookie(w, token, expiresAt, h.Config.SecureCookie)
+	auth.SetSessionCookie(w, token, expiresAt, h.Config.SecureCookie || middleware.IsHTTPSRequest(r))
 
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -161,6 +161,6 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if err == nil && cookie.Value != "" {
 		_ = h.Store.DeleteSession(cookie.Value)
 	}
-	auth.ClearSessionCookie(w, h.Config.SecureCookie)
+	auth.ClearSessionCookie(w, h.Config.SecureCookie || middleware.IsHTTPSRequest(r))
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

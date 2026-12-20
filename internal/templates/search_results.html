@@ -16,6 +16,7 @@
     </div>
 
     {{if .Data.Results}}
+    <div class="table-responsive">
     <table class="items-table">
       <thead>
         <tr>
@@ -90,6 +91,7 @@
         {{end}}
       </tbody>
     </table>
+    </div>
     {{else}}
     <div style="text-align: center; padding: 3rem 0; color: var(--text-muted);">
       <p style="font-size: 1.1rem; margin-bottom: 0.5rem;">No items matched your query.</p>

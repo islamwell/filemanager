@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"os"
@@ -12,13 +14,14 @@ import (
 
 // Config encapsulates runtime configuration parameters for the file manager server.
 type Config struct {
-	Port         int
-	Host         string
-	StorageDir   string
-	DatabasePath string
-	MaxFileSize  int64 // Max file size in bytes (e.g., 100MB)
-	SecureCookie bool  // Whether session cookies require HTTPS
-	AppVersion   string
+	Port          int
+	Host          string
+	StorageDir    string
+	DatabasePath  string
+	MaxFileSize   int64  // Max file size in bytes (e.g., 100MB)
+	SecureCookie  bool   // Whether session cookies require HTTPS
+	SessionSecret string // HMAC secret for signing auxiliary cookies (e.g. share unlock)
+	AppVersion    string
 }
 
 // LoadConfig parses command line flags and environment variables with sensible production defaults.
@@ -29,8 +32,18 @@ func LoadConfig() *Config {
 		StorageDir:   "./data/storage",
 		DatabasePath: "./data/filemanager.db",
 		MaxFileSize:  100 * 1024 * 1024, // 100 MB default
-		SecureCookie: false,             // Set to true behind production HTTPS
-		AppVersion:   "v1.0.19",
+		SecureCookie: false,             // Set to true behind production HTTPS (auto-detected via X-Forwarded-Proto too)
+		AppVersion:   "v1.0.20",
+	}
+
+	if secretEnv := os.Getenv("APP_SECRET"); secretEnv != "" {
+		cfg.SessionSecret = secretEnv
+	} else {
+		// Generate a cryptographically strong ephemeral secret per server boot when unset
+		buf := make([]byte, 32)
+		if _, err := rand.Read(buf); err == nil {
+			cfg.SessionSecret = hex.EncodeToString(buf)
+		}
 	}
 
 	// Environment variable overrides

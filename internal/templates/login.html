@@ -1,12 +1,12 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div style="max-width: 420px; margin: 3rem auto;">
-  <div class="card-section">
-    <div style="text-align: center; margin-bottom: 1.5rem;">
-      <img src="/static/img/nq-logo.png" alt="NurulQuran" class="auth-logo" style="height: 56px; width: auto; object-fit: contain; margin-bottom: 0.75rem;">
-      <h2 style="font-size: 1.35rem; margin-bottom: 0.35rem; font-weight: 700;">Welcome to NRQ</h2>
-      <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0;">Sign in to access your files and snippets</p>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div style="text-align: center; margin-bottom: 1.75rem;">
+      <img src="/static/img/nq-logo.png" alt="NurulQuran" class="auth-logo" style="margin-bottom: 0.85rem;">
+      <h2 style="font-size: 1.45rem; margin-bottom: 0.35rem; font-weight: 800; letter-spacing: -0.02em;">Welcome to NRQ</h2>
+      <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0;">Sign in to access your private files and snippets</p>
     </div>
 
     <form action="/login" method="POST">
@@ -15,19 +15,26 @@
 
       <div class="form-group">
         <label class="form-label" for="username">Username</label>
-        <input type="text" id="username" name="username" class="form-control" required autofocus value="{{if .Data}}{{if (index .Data "Username")}}{{index .Data "Username"}}{{end}}{{end}}">
+        <input type="text" id="username" name="username" class="form-control" placeholder="Enter your username" required autofocus value="{{if .Data}}{{if (index .Data "Username")}}{{index .Data "Username"}}{{end}}{{end}}">
       </div>
 
       <div class="form-group">
         <label class="form-label" for="password">Password</label>
-        <input type="password" id="password" name="password" class="form-control" required>
+        <input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required>
       </div>
 
-      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem; padding: 0.65rem;">Sign In</button>
+      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem; padding: 0.72rem; font-size: 0.92rem;">Sign In</button>
     </form>
 
     <div style="margin-top: 1.5rem; text-align: center; font-size: 0.875rem; color: var(--text-muted);">
       Don't have an account? <a href="/register" style="color: var(--primary); font-weight: 600; text-decoration: none;">Create one here</a>
+    </div>
+
+    <div style="text-align: center;">
+      <span class="auth-security-badge">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+        Protected &bull; Admin-Approved Access
+      </span>
     </div>
   </div>
 </div>

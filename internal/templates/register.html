@@ -1,11 +1,11 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div style="max-width: 440px; margin: 3rem auto;">
-  <div class="card-section">
-    <div style="text-align: center; margin-bottom: 1.5rem;">
-      <img src="/static/img/nq-logo.png" alt="NurulQuran" class="auth-logo" style="height: 56px; width: auto; object-fit: contain; margin-bottom: 0.75rem;">
-      <h2 style="font-size: 1.35rem; margin-bottom: 0.35rem; font-weight: 700;">Create an NRQ Account</h2>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div style="text-align: center; margin-bottom: 1.75rem;">
+      <img src="/static/img/nq-logo.png" alt="NurulQuran" class="auth-logo" style="margin-bottom: 0.85rem;">
+      <h2 style="font-size: 1.45rem; margin-bottom: 0.35rem; font-weight: 800; letter-spacing: -0.02em;">Create an NRQ Account</h2>
       <p style="color: var(--text-muted); font-size: 0.875rem; margin: 0;">Register for secure file and snippet storage</p>
     </div>
 
@@ -14,24 +14,31 @@
 
       <div class="form-group">
         <label class="form-label" for="username">Username (3–32 characters)</label>
-        <input type="text" id="username" name="username" class="form-control" minlength="3" maxlength="32" required autofocus value="{{if .Data}}{{if (index .Data "Username")}}{{index .Data "Username"}}{{end}}{{end}}">
+        <input type="text" id="username" name="username" class="form-control" placeholder="Choose a username" minlength="3" maxlength="32" required autofocus value="{{if .Data}}{{if (index .Data "Username")}}{{index .Data "Username"}}{{end}}{{end}}">
       </div>
 
       <div class="form-group">
         <label class="form-label" for="password">Password (min. 8 characters)</label>
-        <input type="password" id="password" name="password" class="form-control" minlength="8" required>
+        <input type="password" id="password" name="password" class="form-control" placeholder="Create a strong password" minlength="8" required>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="confirm_password">Confirm Password</label>
-        <input type="password" id="confirm_password" name="confirm_password" class="form-control" minlength="8" required>
+        <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Re-enter your password" minlength="8" required>
       </div>
 
-      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem; padding: 0.65rem;">Create Account</button>
+      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem; padding: 0.72rem; font-size: 0.92rem;">Create Account</button>
     </form>
 
     <div style="margin-top: 1.5rem; text-align: center; font-size: 0.875rem; color: var(--text-muted);">
       Already have an account? <a href="/login" style="color: var(--primary); font-weight: 600; text-decoration: none;">Sign in here</a>
+    </div>
+
+    <div style="text-align: center;">
+      <span class="auth-security-badge">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+        New accounts require admin approval
+      </span>
     </div>
   </div>
 </div>

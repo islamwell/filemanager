@@ -113,7 +113,7 @@ func main() {
 
 	// Public Sharing Routes (No authentication required)
 	mux.HandleFunc("GET /share/{token}", shareHandler.ViewSharedItem)
-	mux.HandleFunc("POST /share/{token}/unlock", shareHandler.UnlockShareLink)
+	mux.Handle("POST /share/{token}/unlock", middleware.RateLimitMiddleware(authLimiter)(http.HandlerFunc(shareHandler.UnlockShareLink)))
 	mux.HandleFunc("GET /share/{token}/download", shareHandler.DownloadSharedFile)
 	mux.HandleFunc("GET /share/{token}/audio", shareHandler.AudioSharedStream)
 	mux.HandleFunc("GET /share/{token}/view", shareHandler.ViewSharedMediaInline)
@@ -175,6 +175,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second, // Protects against Slowloris attacks
 		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 MB header limit
 	}
 
 	// Graceful Shutdown Channel
